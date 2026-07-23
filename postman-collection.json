@@ -1,0 +1,209 @@
+{
+  "info": {
+    "name": "Smart Catalog Agent API",
+    "description": "AI-powered e-commerce catalog agent with multi-tenant auth, semantic search, and inventory management.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001"
+    },
+    {
+      "key": "storeAKey",
+      "value": "sk-store-a-test-key-123"
+    },
+    {
+      "key": "storeBKey",
+      "value": "sk-store-b-test-key-456"
+    }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "item": [
+        {
+          "name": "Health Check (no auth needed)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Auth Tests",
+      "item": [
+        {
+          "name": "No API Key → 401",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"find me apples\"}"
+            }
+          }
+        },
+        {
+          "name": "Invalid API Key → 401",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer fake-invalid-key" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"find me apples\"}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Store A (Fresh Mart — fruits + home)",
+      "item": [
+        {
+          "name": "Search: find me apples",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeAKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"find me apples\"}"
+            }
+          }
+        },
+        {
+          "name": "Search: cheap fresh aples (typos)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeAKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"chep fresh aples\"}"
+            }
+          }
+        },
+        {
+          "name": "Check inventory: apples",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeAKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"how many Fresh Organic Apples do we have in stock?\"}"
+            }
+          }
+        },
+        {
+          "name": "Update inventory: add 50 apples",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeAKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"add 50 units of Fresh Organic Apples\"}"
+            }
+          }
+        },
+        {
+          "name": "Tenant status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/status",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{storeAKey}}" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Store B (Tech Shop — electronics + clothing)",
+      "item": [
+        {
+          "name": "Search: find me headphones",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeBKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"find me headphones\"}"
+            }
+          }
+        },
+        {
+          "name": "Search: something to charge my phone",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeBKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"something to charge my phone\"}"
+            }
+          }
+        },
+        {
+          "name": "Search: apples (should find nothing — not their products)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeBKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"find me apples\"}"
+            }
+          }
+        },
+        {
+          "name": "Check inventory: keyboard",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/chat",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{storeBKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\": \"how many Mechanical Keyboards in stock?\"}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

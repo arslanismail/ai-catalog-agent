@@ -1,0 +1,37 @@
+{
+  "name": "smart-catalog-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AI-powered e-commerce catalog agent with semantic search, multi-tenant auth, and semantic caching",
+  "scripts": {
+    "dev": "npx mastra dev",
+    "server": "npx tsx src/server/index.ts",
+    "build": "tsc",
+    "setup-db": "npx tsx scripts/setup-db.ts",
+    "seed": "npx tsx scripts/seed-products.ts"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "^4.0.16",
+    "@libsql/darwin-arm64": "^0.5.29",
+    "@mastra/core": "^1.50.1",
+    "@mastra/duckdb": "^1.5.1",
+    "@mastra/libsql": "^1.16.0",
+    "@mastra/observability": "^1.16.0",
+    "ai": "^6.0.229",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "ioredis": "^5.11.1",
+    "pg": "^8.22.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.1",
+    "@types/pg": "^8.20.0",
+    "tsx": "^4.23.0",
+    "typescript": "^6.0.3"
+  }
+}

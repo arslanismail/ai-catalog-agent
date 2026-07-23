@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.local
+*.js.map
+*.d.ts.map
+.mastra/
+.DS_Store
+src/mastra/public/
+mastra.db
+mastra.duckdb
+*.db-shm
+*.db-wal
+*.duckdb.wal
+ARTICLE.md
+.kiro/
