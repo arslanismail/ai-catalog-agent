@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering Judgment: Designing AI Systems That Scale</title>
+<meta name="description" content="A guide to architecture decisions, trade-offs, and production patterns for AI systems. Semantic search, multi-tenancy, caching, and operational lessons.">
+<meta name="author" content="Arslan Ismail">
+<meta property="og:title" content="Engineering Judgment: Designing AI Systems That Scale">
+<meta property="og:description" content="How engineers make architecture decisions when building AI-powered applications.">
+<meta property="og:type" content="article">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Engineering Judgment: Designing AI Systems That Scale">
+<style>
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', Menlo, Consolas, monospace;
+  --nav-width: 260px;
+  --reading-width: 680px;
+}
+[data-theme="light"] {
+  --bg-primary: #ffffff; --bg-secondary: #f8f9fa; --bg-tertiary: #f1f3f5;
+  --bg-code: #f6f8fa; --bg-callout: #f0f7ff;
+  --text-primary: #1a1a2e; --text-secondary: #4a5568; --text-muted: #718096;
+  --border: #e2e8f0; --border-light: #edf2f7;
+  --accent: #2563eb; --accent-light: #dbeafe; --accent-dark: #1d4ed8;
+  --success: #059669; --warning: #d97706; --danger: #dc2626;
+}
+[data-theme="dark"] {
+  --bg-primary: #0d1117; --bg-secondary: #161b22; --bg-tertiary: #1c2128;
+  --bg-code: #161b22; --bg-callout: #121a2e;
+  --text-primary: #e6edf3; --text-secondary: #a8b5c4; --text-muted: #7d8590;
+  --border: #30363d; --border-light: #21262d;
+  --accent: #58a6ff; --accent-light: #1a3a5c; --accent-dark: #79c0ff;
+  --success: #3fb950; --warning: #d29922; --danger: #f85149;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-sans); background: var(--bg-primary);
+  color: var(--text-primary); line-height: 1.75;
+  -webkit-font-smoothing: antialiased; transition: background 0.3s, color 0.3s;
+}
+#progress-bar {
+  position: fixed; top: 0; left: 0; height: 3px;
+  background: var(--accent); z-index: 9999; width: 0%;
+}
+.page-wrapper { display: flex; min-height: 100vh; }
+</style>
+<style>
+.sidebar {
+  position: fixed; top: 0; left: 0; width: var(--nav-width); height: 100vh;
+  overflow-y: auto; padding: 2rem 1.25rem; border-right: 1px solid var(--border);
+  background: var(--bg-secondary); z-index: 100; transition: transform 0.3s;
+}
+.sidebar-title {
+  font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.1em; color: var(--text-muted); margin-bottom: 1rem;
+}
+.sidebar nav a {
+  display: block; padding: 0.35rem 0.75rem; font-size: 0.82rem;
+  color: var(--text-secondary); text-decoration: none; border-radius: 4px;
+  border-left: 2px solid transparent; margin-bottom: 2px; transition: all 0.15s;
+}
+.sidebar nav a:hover { color: var(--text-primary); background: var(--bg-tertiary); }
+.sidebar nav a.active {
+  color: var(--accent); border-left-color: var(--accent);
+  background: var(--accent-light); font-weight: 500;
+}
+.sidebar nav a.sub { padding-left: 1.5rem; font-size: 0.78rem; }
+.main-content { margin-left: var(--nav-width); flex: 1; }
+article { max-width: var(--reading-width); margin: 0 auto; padding: 3rem 2rem 6rem; }
+.theme-toggle {
+  position: fixed; top: 1rem; right: 1.5rem; background: var(--bg-secondary);
+  border: 1px solid var(--border); border-radius: 50%; width: 40px; height: 40px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; z-index: 200; font-size: 1.1rem;
+}
+.theme-toggle:hover { border-color: var(--accent); }
+.nav-toggle {
+  display: none; position: fixed; top: 1rem; left: 1rem;
+  background: var(--bg-secondary); border: 1px solid var(--border);
+  border-radius: 6px; padding: 0.5rem 0.75rem; cursor: pointer; z-index: 200;
+}
+h1 { font-size: 2.1rem; font-weight: 800; line-height: 1.2; margin-bottom: 0.5rem; letter-spacing: -0.02em; }
+h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.3; margin: 3rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.15rem; font-weight: 600; margin: 2rem 0 0.75rem; }
+h4 { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
+p { margin-bottom: 1.25rem; color: var(--text-secondary); }
+strong { color: var(--text-primary); font-weight: 600; }
+.cover { text-align: center; padding: 4rem 0 3rem; border-bottom: 1px solid var(--border); margin-bottom: 3rem; }
+.cover .subtitle { font-size: 1.05rem; color: var(--text-secondary); margin: 0.75rem auto 1.5rem; max-width: 540px; line-height: 1.6; }
+.cover .meta { font-size: 0.85rem; color: var(--text-muted); }
+.cover .meta span { margin: 0 0.5rem; }
+</style>
+<style>
+ul, ol { margin: 0 0 1.25rem 1.5rem; color: var(--text-secondary); }
+li { margin-bottom: 0.4rem; }
+code {
+  font-family: var(--font-mono); font-size: 0.85em; background: var(--bg-code);
+  padding: 0.15em 0.4em; border-radius: 4px; border: 1px solid var(--border-light);
+}
+pre {
+  background: var(--bg-code); border: 1px solid var(--border); border-radius: 8px;
+  padding: 1.25rem 1.5rem; overflow-x: auto; margin: 1.5rem 0; position: relative;
+}
+pre code { background: none; border: none; padding: 0; font-size: 0.82rem; line-height: 1.6; }
+.code-header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.5rem 1rem; background: var(--bg-tertiary); border: 1px solid var(--border);
+  border-bottom: none; border-radius: 8px 8px 0 0; font-size: 0.75rem;
+  color: var(--text-muted); font-family: var(--font-mono);
+}
+.code-header + pre { border-top-left-radius: 0; border-top-right-radius: 0; margin-top: 0; }
+.copy-btn {
+  position: absolute; top: 0.75rem; right: 0.75rem; background: var(--bg-tertiary);
+  border: 1px solid var(--border); border-radius: 4px; padding: 0.3rem 0.6rem;
+  font-size: 0.7rem; color: var(--text-muted); cursor: pointer; opacity: 0; transition: opacity 0.2s;
+}
+pre:hover .copy-btn { opacity: 1; }
+.copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+table { width: 100%; border-collapse: collapse; margin: 1.5rem 0; font-size: 0.88rem; }
+th, td { padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+th { font-weight: 600; color: var(--text-primary); background: var(--bg-secondary); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+td { color: var(--text-secondary); }
+.callout {
+  border-left: 3px solid var(--accent); background: var(--bg-callout);
+  padding: 1rem 1.25rem; margin: 1.5rem 0; border-radius: 0 8px 8px 0;
+}
+.callout-title {
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; margin-bottom: 0.5rem; color: var(--accent);
+}
+.callout p { margin-bottom: 0.5rem; font-size: 0.9rem; }
+.callout p:last-child { margin-bottom: 0; }
+.callout.warning { border-left-color: var(--warning); }
+.callout.warning .callout-title { color: var(--warning); }
+.callout.success { border-left-color: var(--success); }
+.callout.success .callout-title { color: var(--success); }
+.callout.danger { border-left-color: var(--danger); }
+.callout.danger .callout-title { color: var(--danger); }
+blockquote {
+  border-left: 3px solid var(--border); padding: 0.75rem 1.25rem;
+  margin: 1.5rem 0; color: var(--text-secondary); font-style: italic;
+}
+</style>
+<style>
+.diagram {
+  background: var(--bg-code); border: 1px solid var(--border); border-radius: 8px;
+  padding: 1.5rem; overflow-x: auto; margin: 1.5rem 0;
+  font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.5;
+  white-space: pre; color: var(--text-secondary);
+}
+.diagram-caption {
+  text-align: center; font-size: 0.8rem; color: var(--text-muted);
+  margin-top: -1rem; margin-bottom: 1.5rem; font-style: italic;
+}
+.chapter-num {
+  display: inline-block; font-size: 0.7rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 0.25rem;
+}
+.preface { font-size: 0.95rem; color: var(--text-secondary); line-height: 1.8; }
+.preface p { margin-bottom: 1rem; }
+.adr-table { font-size: 0.82rem; }
+.adr-table th { font-size: 0.72rem; }
+.adr-table td:first-child { font-weight: 500; color: var(--text-primary); white-space: nowrap; }
+footer {
+  border-top: 1px solid var(--border); padding: 2rem 0; margin-top: 4rem;
+  text-align: center; font-size: 0.82rem; color: var(--text-muted);
+}
+@media (max-width: 900px) {
+  .sidebar { transform: translateX(-100%); }
+  .sidebar.open { transform: translateX(0); }
+  .main-content { margin-left: 0; }
+  .nav-toggle { display: block; }
+  article { padding: 2rem 1.25rem 4rem; }
+}
+@media print {
+  .sidebar, .theme-toggle, .nav-toggle, #progress-bar, .copy-btn { display: none !important; }
+  .main-content { margin-left: 0; }
+  article { max-width: 100%; padding: 1rem; }
+  body { background: white; color: #1a1a2e; }
+  pre { border: 1px solid #ddd; }
+  h2 { page-break-before: always; }
+  .callout { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div id="progress-bar"></div>
+<button class="nav-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open')" aria-label="Toggle navigation">☰</button>
+<button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme">🌓</button>
+<div class="page-wrapper">
+<aside class="sidebar">
+<div class="sidebar-title">Contents</div>
+<nav>
+<a href="#cover">Cover</a>
+<a href="#preface">Preface</a>
+<a href="#architecture">Architecture Overview</a>
+<a href="#ch1">1. Semantic Search</a>
+<a href="#ch2">2. Embeddings &amp; pgvector</a>
+<a href="#ch3">3. The Agent Layer</a>
+<a href="#ch4">4. Tool Design</a>
+<a href="#ch5">5. The API Gateway</a>
+<a href="#ch6">6. Authentication</a>
+<a href="#ch7">7. Rate Limiting</a>
+<a href="#ch8">8. Multi-Tenancy</a>
+<a href="#ch9">9. Semantic Caching</a>
+<a href="#ch10">10. Observability</a>
+<a href="#ch11">11. The IVFFlat Incident</a>
+<a href="#ch12">12. Running the System</a>
+<a href="#adr">Architecture Decisions</a>
+<a href="#further">Further Reading</a>
+</nav>
+</aside>
+
+<div class="main-content">
+<article>
+
+<!-- ===== COVER ===== -->
+<section id="cover" class="cover">
+<h1>Engineering Judgment</h1>
+<p class="subtitle">Designing AI Systems That Scale &mdash; A Guide to Architecture Decisions, Trade-offs, and the Patterns Behind Them</p>
+<div class="meta">
+<span>Arslan Ismail</span> &middot;
+<span>~35 min read</span> &middot;
+<span>12 Chapters</span>
+</div>
+</section>
+
+<!-- ===== PREFACE ===== -->
+<section id="preface">
+<h2>Preface</h2>
+<div class="preface">
+<p>This is not a tutorial about AI frameworks. It is not a guide to calling OpenAI's API. Those exist in abundance and serve their purpose well.</p>
+
+<p>This is a guide about <strong>engineering judgment</strong> &mdash; the decisions an experienced engineer makes when building a system that must serve real customers, handle real traffic, and survive real production environments. The AI parts are incidental. The architecture is the point.</p>
+
+<p>The system described here is an e-commerce catalog agent: a natural language interface for product search, inventory management, and stock operations. Multiple tenants share one deployment. Requests are authenticated, rate-limited, and semantically cached before they reach anything expensive. The agent reasons about which tools to invoke and chains them without hardcoded control flow.</p>
+
+<p>Every technology choice connects to a specific constraint. PostgreSQL with pgvector because we already needed relational storage. Redis for caching because it was already running for rate limiting. Express instead of the framework's built-in server because we needed middleware hooks for security. These are not exciting decisions. They are <em>correct</em> decisions &mdash; the kind that compound over months into systems that remain operable.</p>
+
+<p>The target reader is a mid-level to staff engineer who has shipped production software before and wants to understand how the same principles apply when AI components enter the architecture. If you already know how to evaluate trade-offs, this will sharpen your intuition for a new class of systems. If you are building that skill, the decision records at the end of each chapter are designed to accelerate that process.</p>
+</div>
+</section>
+
+<!-- ===== ARCHITECTURE OVERVIEW ===== -->
+<section id="architecture">
+<h2>Architecture Overview</h2>
+
+<p>Before diving into individual components, here is the complete request path. Every layer above the agent is deliberately cheap &mdash; it exists to reject invalid, abusive, or redundant requests before they reach the expensive parts of the system.</p>
+
+<div class="diagram">Client (Postman / Frontend / curl)
+    │
+    ▼
+Express Server (port 3001)
+    ├── Auth Middleware ─────── API key → tenant lookup (PostgreSQL)
+    │                           └── Invalid? → 401 ($0)
+    ├── Rate Limit Middleware ── Redis INCR per tenant
+    │                           └── Over limit? → 429 ($0)
+    ├── Semantic Cache ──────── Embedding similarity check
+    │     ├── HIT (≥ 0.95) → return cached response ($0 LLM cost)
+    │     └── MISS ↓
+    └── Mastra Agent (gpt-4o-mini)
+              ├── searchProducts ─── embedding + pgvector cosine search
+              ├── checkInventory ─── SQL LIKE query
+              └── manageInventory ── BEGIN/COMMIT transaction
+                        │
+                        ▼
+              PostgreSQL (products + tenants, filtered by tenant_id)
+              Redis (cache entries + rate limit counters)</div>
+<p class="diagram-caption">Figure 1: Complete request lifecycle. Cost increases as you move down.</p>
+
+<h3>The Tech Stack</h3>
+
+<table>
+<thead><tr><th>Component</th><th>Technology</th><th>Rationale</th></tr></thead>
+<tbody>
+<tr><td>Agent Framework</td><td>Mastra</td><td>Handles tool-calling loop, multi-step reasoning, tracing. Saves ~200 lines of manual orchestration.</td></tr>
+<tr><td>API Gateway</td><td>Express</td><td>Framework's built-in server lacks auth. Express provides middleware composition.</td></tr>
+<tr><td>Model Provider</td><td>@ai-sdk/openai</td><td>Direct provider works from any entry point (Studio and Express). Framework's string routing only works inside its dev server.</td></tr>
+<tr><td>Data + Vector Search</td><td>PostgreSQL + pgvector</td><td>One database for relational data AND semantic search. No external vector DB vendor required.</td></tr>
+<tr><td>Cache + Rate Limit</td><td>Redis</td><td>Sub-ms lookups, native TTL, dual purpose. Already running for one use — extend to second at zero marginal cost.</td></tr>
+<tr><td>Reasoning Model</td><td>gpt-4o-mini</td><td>$0.15/M input tokens. Fast, cheap, reliable at tool selection.</td></tr>
+<tr><td>Embedding Model</td><td>text-embedding-3-small</td><td>1536 dimensions, $0.02/M tokens. Sufficient for product-level semantics.</td></tr>
+</tbody>
+</table>
+
+<div class="callout">
+<div class="callout-title">Architecture Decision</div>
+<p>Every component was chosen because it solves a specific constraint — not because it appeared in a benchmark or blog post. When you cannot articulate the constraint a technology solves, you probably do not need it yet.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 1: SEMANTIC SEARCH ===== -->
+<section id="ch1">
+<div class="chapter-num">Chapter 1</div>
+<h2>The Case for Semantic Search</h2>
+
+<p>A customer support ticket comes in: "Your search is broken. I typed 'chep fresh aples' and got zero results. I can see the product right there on the homepage."</p>
+
+<p>The engineer investigates. The product exists: "Cheap Fresh Apples," $2.49, in stock. The search query hit the database exactly as expected:</p>
+
+<pre><code>SELECT * FROM products WHERE name LIKE '%chep fresh aples%'
+Result: 0 rows</code></pre>
+
+<p>There is nothing wrong with the database. There is nothing wrong with the query. The problem is the <em>approach</em>. Character-by-character string matching is a reasonable technique for many problems. Product search with real customers is not one of them.</p>
+
+<h3>What Semantic Search Actually Means</h3>
+
+<p>Traditional search compares characters. Semantic search compares <strong>meaning</strong>. The mechanism is straightforward: convert text into a numerical representation that captures intent, then compare representations using geometry.</p>
+
+<div class="diagram">"cheap fresh apples"  → [0.82, 0.31, 0.89, ..., 0.12]  (1536 floats)
+"chep fresh aples"    → [0.79, 0.33, 0.88, ..., 0.11]  (nearly identical)
+"mechanical keyboard" → [0.11, 0.87, 0.22, ..., 0.74]  (entirely different region)</div>
+
+<p>The vectors for "cheap fresh apples" and "chep fresh aples" point in almost the same direction in 1536-dimensional space. The distance between them is tiny. The distance to "mechanical keyboard" is enormous. That geometric property — similar meanings produce nearby vectors — is what makes typo tolerance emerge without explicit fuzzy-matching logic.</p>
+
+<h3>Why Not Fuzzy Matching?</h3>
+
+<p>Levenshtein distance, trigram similarity, and Soundex all address typos. They work. But they only handle <em>surface-level</em> variations. "Cheap headphones" and "budget earbuds" have zero character overlap — fuzzy matching fails entirely. Semantic search handles both typos <em>and</em> conceptual equivalence in one mechanism.</p>
+
+<div class="callout success">
+<div class="callout-title">Trade-off</div>
+<p>Semantic search requires an embedding API call (~$0.000002 per query). Fuzzy matching is free but limited to surface similarity. For a product catalog where customers describe things in unpredictable language, the embedding cost is justified by conversion rates.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 2: EMBEDDINGS & PGVECTOR ===== -->
+<section id="ch2">
+<div class="chapter-num">Chapter 2</div>
+<h2>Embeddings and pgvector</h2>
+
+<p>During an architecture review, a colleague asked: "Why not Pinecone? Or Weaviate? They're purpose-built for vector search." It is a fair question. The answer is operational simplicity.</p>
+
+<p>We already run PostgreSQL for products, tenants, and transactions. Adding pgvector means vector search lives in the same database, same backup strategy, same connection pool, same deployment. Adding a dedicated vector database means a new service to provision, monitor, secure, and pay for — plus a synchronization problem between relational and vector data.</p>
+
+<h3>How pgvector Works</h3>
+
+<p>pgvector adds a <code>vector</code> column type and distance operators to PostgreSQL. The core operation is one SQL query:</p>
+
+<div class="code-header"><span>sql</span><span>search-products query</span></div>
+<pre><code>SELECT name, price, category,
+       1 - (embedding &lt;=&gt; $1::vector) as similarity
+FROM products
+WHERE tenant_id = $2
+ORDER BY embedding &lt;=&gt; $1::vector
+LIMIT $3</code></pre>
+
+<p>Breaking this apart:</p>
+<ul>
+<li><code>&lt;=&gt;</code> computes <strong>cosine distance</strong> between two vectors (0 = identical, 2 = opposite)</li>
+<li><code>1 - distance</code> converts to <strong>cosine similarity</strong> (1 = identical, 0 = unrelated)</li>
+<li><code>ORDER BY ... &lt;=&gt; ...</code> sorts by distance ascending — most similar first</li>
+<li><code>$1::vector</code> casts our embedding string <code>"[0.8, 0.3, ...]"</code> to pgvector's native type</li>
+</ul>
+
+<h3>The Embedding Pipeline</h3>
+
+<div class="code-header"><span>typescript</span><span>src/mastra/embeddings/generate.ts</span></div>
+<pre><code>import { embed } from 'ai'
+import { ModelRouterEmbeddingModel } from '@mastra/core/llm'
+
+export async function generateEmbedding(text: string): Promise&lt;number[]&gt; {
+  const { embedding } = await embed({
+    model: new ModelRouterEmbeddingModel('openai/text-embedding-3-small'),
+    value: text,
+  })
+  return embedding
+}</code></pre>
+
+<p>This function routes through the framework's model abstraction rather than calling OpenAI directly. The distinction matters: routed calls appear in traces with token counts and cost attribution. Direct SDK calls are invisible to the observability layer.</p>
+
+<h3>Why 1536 Dimensions?</h3>
+
+<p>OpenAI's <code>text-embedding-3-small</code> outputs 1536 floats. Each dimension encodes a learned axis of meaning — topic, formality, specificity, sentiment, domain. The model learned these axes from a large corpus. More dimensions capture more nuance, at the cost of storage and comparison time. For product-level semantics (not academic papers or legal contracts), 1536 is more than sufficient.</p>
+
+<div class="callout warning">
+<div class="callout-title">Scaling Note</div>
+<p>At 1536 dimensions × 4 bytes × 15 products, we store ~90KB of vectors. At 1M products, that becomes ~6GB. The storage strategy remains the same — the indexing strategy does not. See Chapter 11 for the IVFFlat incident.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 3: THE AGENT LAYER ===== -->
+<section id="ch3">
+<div class="chapter-num">Chapter 3</div>
+<h2>The Agent Layer</h2>
+
+<p>What separates an LLM integration from an agent is tools. A model without tools can generate text. A model with tools can <em>take actions</em> — query databases, update records, call APIs. The model decides which actions to take based on user intent, with no hardcoded control flow dictating the execution path.</p>
+
+<h3>Agent Configuration</h3>
+
+<div class="code-header"><span>typescript</span><span>src/mastra/agents/catalog-agent.ts</span></div>
+<pre><code>import { Agent } from '@mastra/core/agent'
+import { openai } from '@ai-sdk/openai'
+import { searchProducts } from '../tools/search-products'
+import { manageInventory } from '../tools/manage-inventory'
+import { checkInventory } from '../tools/check-inventory'
+
+export const catalogAgent = new Agent({
+  id: 'catalog-agent',
+  name: 'Smart Catalog Agent',
+  instructions: `You are a helpful e-commerce catalog assistant.
+
+You have access to these tools:
+
+1. **searchProducts** - Find products using natural language.
+   Handles typos and fuzzy descriptions.
+
+2. **checkInventory** - Look up current stock levels by product name.
+
+3. **manageInventory** - Update stock quantities.
+   Requires a product UUID and quantity change.
+
+IMPORTANT: When a user wants to update inventory:
+- First use checkInventory to find the product and get its UUID
+- Then use manageInventory with that UUID and the quantity change
+- Always confirm the update by showing before/after counts`,
+  model: openai('gpt-4o-mini'),
+  tools: { searchProducts, checkInventory, manageInventory },
+})</code></pre>
+
+<h3>Multi-Step Reasoning</h3>
+
+<p>When a user says "add 50 Fresh Organic Apples," the agent does not have the product's UUID. It must chain two tools:</p>
+
+<div class="diagram">User: "add 50 units of Fresh Organic Apples"
+
+Step 1: Agent reasons → "I need the UUID first"
+        → calls checkInventory({ productName: "Fresh Organic Apples" })
+        → receives: { id: "abc-123", inventoryCount: 150 }
+
+Step 2: Agent reasons → "Got the UUID, now I can update"
+        → calls manageInventory({ productId: "abc-123", quantity: 50 })
+        → receives: { previousCount: 150, newCount: 200 }
+
+Step 3: Agent formats response
+        → "Done! Fresh Organic Apples: 150 → 200 units."</div>
+
+<p>No application code connects these steps. The model reads tool output, identifies the UUID, and passes it to the next tool. This is the core property of agentic systems: <strong>runtime-determined control flow</strong>. The execution path is not coded in advance — it emerges from the model's reasoning about the current context.</p>
+
+<div class="callout">
+<div class="callout-title">Interview Insight</div>
+<p>When explaining agentic systems, emphasize that there is zero orchestration code between tool calls. The model decides the execution sequence. This is the architectural distinction between "calling an API" and "building an agent." One follows a script. The other reasons about its environment.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 4: TOOL DESIGN ===== -->
+<section id="ch4">
+<div class="chapter-num">Chapter 4</div>
+<h2>Tool Design</h2>
+
+<p>A tool is a function the model can call. But the quality of tool design determines the quality of agent behavior. A poorly described tool gets invoked at the wrong time. A poorly typed tool produces runtime errors that the model cannot recover from.</p>
+
+<h3>Anatomy of a Tool</h3>
+
+<div class="code-header"><span>typescript</span><span>src/mastra/tools/search-products.ts</span></div>
+<pre><code>export const searchProducts = createTool({
+  id: 'search-products',
+  description:
+    'Search products by semantic similarity to a natural language query. Handles typos and fuzzy descriptions.',
+  inputSchema: z.object({
+    query: z.string().describe('Natural language product search query'),
+    limit: z.number().min(1).max(50).default(5).describe('Maximum number of results'),
+    tenantId: z.string().optional().describe('Tenant ID to scope search (set by system)'),
+  }),
+  outputSchema: z.object({
+    products: z.array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        description: z.string(),
+        price: z.number(),
+        category: z.string(),
+        similarity: z.number(),
+      }),
+    ),
+    totalFound: z.number().nonnegative(),
+  }),
+  execute: async (input) =&gt; {
+    const { query, limit, tenantId } = input
+    const queryEmbedding = await generateEmbedding(query)
+    const embeddingStr = `[${queryEmbedding.join(',')}]`
+
+    const sql = tenantId
+      ? `SELECT id::text, name, description, price::float, category,
+                1 - (embedding &lt;=&gt; $1::vector) as similarity
+         FROM products
+         WHERE tenant_id = $3
+         ORDER BY embedding &lt;=&gt; $1::vector
+         LIMIT $2`
+      : `SELECT id::text, name, description, price::float, category,
+                1 - (embedding &lt;=&gt; $1::vector) as similarity
+         FROM products
+         ORDER BY embedding &lt;=&gt; $1::vector
+         LIMIT $2`
+
+    const params = tenantId
+      ? [embeddingStr, limit, tenantId]
+      : [embeddingStr, limit]
+
+    const result = await pgPool.query(sql, params)
+
+    return {
+      products: result.rows.map(row =&gt; ({
+        id: row.id, name: row.name, description: row.description,
+        price: row.price, category: row.category,
+        similarity: Math.round(row.similarity * 1000) / 1000,
+      })),
+      totalFound: result.rows.length,
+    }
+  },
+})</code></pre>
+
+<h3>The Transactional Tool</h3>
+
+<p>Inventory updates require atomicity. If the stock check and the update are not in the same transaction, a concurrent request could produce an invalid state. The <code>manageInventory</code> tool uses <code>SELECT ... FOR UPDATE</code> within an explicit transaction:</p>
+
+<div class="code-header"><span>typescript</span><span>src/mastra/tools/manage-inventory.ts</span></div>
+<pre><code>execute: async (inputData) =&gt; {
+  const { productId, quantity } = inputData
+  const client = await pgPool.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await client.query(
+      'SELECT inventory_count FROM products WHERE id = $1 FOR UPDATE',
+      [productId],
+    )
+    if (result.rows.length === 0) {
+      await client.query('ROLLBACK')
+      throw new Error(`PRODUCT_NOT_FOUND: Product ${productId} does not exist`)
+    }
+    const previousCount = result.rows[0].inventory_count as number
+    const newCount = previousCount + quantity
+    if (newCount &lt; 0) {
+      await client.query('ROLLBACK')
+      throw new Error(
+        `INSUFFICIENT_STOCK: Current stock is ${previousCount}, requested change is ${quantity}`)
+    }
+    await client.query(
+      'UPDATE products SET inventory_count = $1, updated_at = NOW() WHERE id = $2',
+      [newCount, productId],
+    )
+    await client.query('COMMIT')
+    return { productId, previousCount, newCount, quantityChanged: quantity }
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() =&gt; {})
+    throw error
+  } finally {
+    client.release()
+  }
+}</code></pre>
+
+<div class="callout success">
+<div class="callout-title">Engineering Insight</div>
+<p>Tool descriptions are not comments for human readers — they are the primary mechanism the model uses to decide <em>when</em> to invoke a tool. Write them as you would write API documentation for an external consumer who has never seen your codebase.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 5: THE API GATEWAY ===== -->
+<section id="ch5">
+<div class="chapter-num">Chapter 5</div>
+<h2>The API Gateway</h2>
+
+<p>Mastra provides a development UI called Studio at <code>localhost:4111</code>. It is excellent for iterating on prompts, testing tools, and inspecting traces. It has zero authentication. Ship that endpoint publicly and an unauthenticated user can run up thousands of dollars in API costs within hours.</p>
+
+<p>This is not a Mastra-specific problem. Most AI frameworks optimize for developer experience during development and delegate production concerns to the team. The pattern we adopted: <strong>two entry points, one agent</strong>.</p>
+
+<div class="diagram">Development:
+  npm run dev  → Mastra Studio (localhost:4111)
+                 No auth, full UI, trace inspector
+                 For: prompt iteration, debugging
+
+Production:
+  npm run server → Express API (localhost:3001)
+                   Auth + rate limit + cache + agent
+                   For: customer traffic</div>
+
+<p>Both entry points use the same agent code, the same tools, the same database. Express wraps additional protection layers around the same core.</p>
+
+<h3>The Server Configuration</h3>
+
+<div class="code-header"><span>typescript</span><span>src/server/index.ts</span></div>
+<pre><code>import 'dotenv/config'
+import express from 'express'
+import { mastra } from '../mastra/index'
+import { authMiddleware } from './auth'
+import { rateLimitMiddleware } from './rate-limit'
+import { semanticCache } from '../mastra/cache/semantic-cache'
+
+const app = express()
+app.use(express.json())
+
+app.post('/api/chat', authMiddleware, rateLimitMiddleware, async (req, res) =&gt; {
+  try {
+    const { message } = req.body
+    const tenant = req.tenant!
+
+    if (!message || typeof message !== 'string') {
+      res.status(400).json({ error: 'Missing "message" field in request body.' })
+      return
+    }
+
+    // Cache lookup (before agent — the cheap check)
+    const cacheResult = await semanticCache.lookup(message, tenant.id)
+    if (cacheResult.hit &amp;&amp; cacheResult.response) {
+      res.json({
+        response: cacheResult.response, tenant: tenant.name,
+        cacheHit: true, similarity: cacheResult.similarity,
+        usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 },
+      })
+      return
+    }
+
+    // Cache miss — call the agent (the expensive path)
+    const agent = mastra.getAgent('catalogAgent')
+    const scopedMessage = `[SYSTEM: This request is from tenant "${tenant.id}". When using tools, always pass tenantId="${tenant.id}" to scope results to this tenant's products only.]\n\nUser: ${message}`
+
+    const response = await agent.generate(scopedMessage)
+
+    // Store in cache for next time
+    await semanticCache.store(message, response.text, tenant.id)
+
+    res.json({
+      response: response.text, tenant: tenant.name,
+      cacheHit: false, usage: response.usage,
+    })
+  } catch (error) {
+    console.error('Chat error:', error)
+    res.status(500).json({ error: 'Agent processing failed.' })
+  }
+})</code></pre>
+
+<h3>A Critical Provider Decision</h3>
+
+<p>Mastra uses a model string format like <code>'openai/gpt-4o-mini'</code> that routes through its internal gateway. This works inside <code>mastra dev</code> but fails from Express with "Connection refused" — the gateway only runs during Studio sessions.</p>
+
+<p>The fix: use <code>@ai-sdk/openai</code> as a direct provider.</p>
+
+<pre><code>// Routes through framework gateway (only works in mastra dev)
+model: 'openai/gpt-4o-mini'
+
+// Calls OpenAI directly (works from any entry point)
+import { openai } from '@ai-sdk/openai'
+model: openai('gpt-4o-mini')</code></pre>
+
+<p>One import, one line. The agent behavior is identical from both Studio and Express.</p>
+
+<div class="callout warning">
+<div class="callout-title">Operations Perspective</div>
+<p>When a framework provides convenience routing, understand what infrastructure it depends on. Convenience that only works in one execution context creates deployment surprises. Prefer direct providers in production code paths.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 6: AUTHENTICATION ===== -->
+<section id="ch6">
+<div class="chapter-num">Chapter 6</div>
+<h2>Authentication</h2>
+
+<p>The first question after "does it work?" is always "who can use it?" In a system where every request costs money — even small amounts — unauthenticated access is a direct financial vulnerability.</p>
+
+<h3>The Tenant Model</h3>
+
+<p>Each API key maps to a tenant. The <code>tenants</code> table stores the key, the tenant's name, their rate limit, and whether they are active. A deactivated tenant's key immediately stops working without touching any application code.</p>
+
+<div class="code-header"><span>typescript</span><span>src/server/auth.ts</span></div>
+<pre><code>export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization
+
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({
+      error: 'Missing or invalid Authorization header. Use: Bearer &lt;api-key&gt;',
+    })
+    return
+  }
+
+  const apiKey = authHeader.slice(7) // Remove "Bearer " prefix
+
+  try {
+    const result = await pgPool.query(
+      'SELECT id, name, rate_limit_per_minute FROM tenants WHERE api_key = $1 AND is_active = true',
+      [apiKey]
+    )
+
+    if (result.rows.length === 0) {
+      res.status(401).json({ error: 'Invalid API key or tenant is deactivated.' })
+      return
+    }
+
+    const tenant = result.rows[0]
+    req.tenant = {
+      id: tenant.id,
+      name: tenant.name,
+      rateLimitPerMinute: tenant.rate_limit_per_minute,
+    }
+    next()
+  } catch (error) {
+    res.status(500).json({ error: 'Auth service unavailable.' })
+  }
+}</code></pre>
+
+<h3>Cost of Rejection</h3>
+
+<p>An invalid request hits the auth middleware and returns a 401. No LLM call, no embedding generation, no database search. The cost of blocking an unauthorized request is one PostgreSQL query (~1ms, effectively free). This is the principle: <strong>reject cheap, execute expensive</strong>. Every protection layer must be cheaper than what it guards.</p>
+
+<div class="callout danger">
+<div class="callout-title">Security Consideration</div>
+<p>API keys are stored in plaintext here for clarity. In a production deployment, hash them (bcrypt or SHA-256 with salt) and compare hashes. The lookup becomes <code>WHERE api_key_hash = hash($1)</code>. The middleware structure remains identical.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 7: RATE LIMITING ===== -->
+<section id="ch7">
+<div class="chapter-num">Chapter 7</div>
+<h2>Rate Limiting</h2>
+
+<p>Authentication answers "who are you?" Rate limiting answers "how much can you use?" Without it, a single tenant — or a compromised key — can consume the entire system's capacity.</p>
+
+<h3>The Redis Counter Pattern</h3>
+
+<p>The implementation is a sliding-window counter in Redis. Each tenant gets a key like <code>rate:store-a</code> with a 60-second TTL. Every request increments the counter. When the counter exceeds the tenant's configured limit, the request is rejected with a 429.</p>
+
+<div class="code-header"><span>typescript</span><span>src/server/rate-limit.ts</span></div>
+<pre><code>export async function rateLimitMiddleware(req: Request, res: Response, next: NextFunction) {
+  const tenant = req.tenant
+  if (!tenant) { next(); return }
+
+  const key = `rate:${tenant.id}`
+
+  try {
+    const current = await redis.incr(key)
+
+    // Set expiry on first request in the window
+    if (current === 1) {
+      await redis.expire(key, 60)
+    }
+
+    if (current &gt; tenant.rateLimitPerMinute) {
+      res.status(429).json({
+        error: `Rate limit exceeded. Max ${tenant.rateLimitPerMinute} requests/minute.`,
+        retryAfterSeconds: await redis.ttl(key),
+      })
+      return
+    }
+
+    res.setHeader('X-RateLimit-Limit', tenant.rateLimitPerMinute)
+    res.setHeader('X-RateLimit-Remaining', tenant.rateLimitPerMinute - current)
+    next()
+  } catch (error) {
+    // If Redis is down, allow the request through (fail open)
+    next()
+  }
+}</code></pre>
+
+<h3>Fail Open vs. Fail Closed</h3>
+
+<p>Notice the <code>catch</code> block: if Redis is unavailable, requests proceed without rate limiting. This is a deliberate "fail open" decision. The alternative — rejecting all requests when Redis is down — means a Redis outage cascades into total service unavailability.</p>
+
+<p>The trade-off: during a Redis failure window, rate limits do not apply. For most systems, brief unthrottled access is preferable to complete downtime. If your system handles financial transactions where rate limits are a security boundary (not just a capacity boundary), fail-closed may be the correct choice instead.</p>
+
+<div class="callout">
+<div class="callout-title">Performance Note</div>
+<p>Redis INCR is O(1) and completes in sub-millisecond time. The rate limit check adds negligible latency to the request path. Combined with auth (~1ms for a PostgreSQL lookup), the total overhead of both protection layers is under 5ms per request.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 8: MULTI-TENANCY ===== -->
+<section id="ch8">
+<div class="chapter-num">Chapter 8</div>
+<h2>Multi-Tenancy</h2>
+
+<p>Your second customer signs up. They sell electronics. Your first customer sells groceries. They share the same deployment, the same database, the same agent. But Store A must never see Store B's products, and Store B's inventory operations must never affect Store A's data.</p>
+
+<p>There are three common patterns for multi-tenant data isolation:</p>
+
+<table>
+<thead><tr><th>Pattern</th><th>Isolation</th><th>Complexity</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Separate databases</td><td>Strongest</td><td>High (N connection pools, N backups, N migrations)</td><td>High</td></tr>
+<tr><td>Separate schemas</td><td>Strong</td><td>Medium (shared instance, separate namespaces)</td><td>Medium</td></tr>
+<tr><td>Shared table + tenant_id column</td><td>Adequate</td><td>Low (one schema, one pool, filtered queries)</td><td>Low</td></tr>
+</tbody>
+</table>
+
+<p>We use the third option. A <code>tenant_id</code> column on the products table, with every query scoped by that column:</p>
+
+<pre><code>SELECT ... FROM products
+WHERE tenant_id = 'store-a'
+ORDER BY embedding &lt;=&gt; $1::vector</code></pre>
+
+<h3>Injecting Tenant Context</h3>
+
+<p>The auth middleware resolves the tenant from the API key. The server injects the tenant ID into the message sent to the agent:</p>
+
+<pre><code>const scopedMessage = `[SYSTEM: This request is from tenant "${tenant.id}". When using tools, always pass tenantId="${tenant.id}" to scope results to this tenant's products only.]
+
+User: ${message}`</code></pre>
+
+<p>The model reads this system prefix and includes <code>tenantId</code> in every tool call. This works reliably because gpt-4o-mini follows structured instructions consistently — but it is <strong>not</strong> a security boundary. It is a convenience mechanism. The actual enforcement happens in the SQL <code>WHERE</code> clause.</p>
+
+<div class="callout danger">
+<div class="callout-title">Security Consideration</div>
+<p>Prompt injection could theoretically override the tenant instruction, causing the model to omit <code>tenantId</code> from a tool call. If your tools fall back to returning <em>all</em> products when <code>tenantId</code> is absent, this becomes a data leak. The mitigation: tools should require <code>tenantId</code> as a mandatory parameter in production, rejecting calls without it rather than defaulting to unscoped queries.</p>
+</div>
+
+<h3>When This Pattern Breaks</h3>
+
+<p>Shared-table tenancy works well when tenants have similar data volumes and access patterns. It stops being the right answer when:</p>
+<ul>
+<li>One tenant has 10M products and others have 100 — index strategies diverge</li>
+<li>Compliance requires data to reside in different regions</li>
+<li>One tenant's traffic spike degrades query performance for all others</li>
+<li>A tenant requests data deletion and you need to prove isolation</li>
+</ul>
+<p>At that point, migrate to schema-per-tenant or database-per-tenant. The application code changes are minimal — you change the connection/schema selection, not the query logic.</p>
+</section>
+
+<!-- ===== CHAPTER 9: SEMANTIC CACHING ===== -->
+<section id="ch9">
+<div class="chapter-num">Chapter 9</div>
+<h2>Semantic Caching</h2>
+
+<p>The monthly invoice arrives. 60% of queries are variations of the same questions: "find me apples," "show me apples," "I want apples," "apples please." Each costs ~$0.00025 in LLM calls. Each returns an identical answer. A traditional cache misses all of these because the strings differ.</p>
+
+<h3>Traditional vs. Semantic Comparison</h3>
+
+<table>
+<thead><tr><th>Query Pair</th><th>String Cache</th><th>Semantic Cache</th></tr></thead>
+<tbody>
+<tr><td>"find me apples" → "find me apples"</td><td>HIT ✓</td><td>HIT ✓</td></tr>
+<tr><td>"find me apples" → "find apples"</td><td>MISS ✗</td><td>HIT ✓</td></tr>
+<tr><td>"find me apples" → "show me apples"</td><td>MISS ✗</td><td>HIT ✓</td></tr>
+<tr><td>"find me apples" → "show me headphones"</td><td>MISS ✓</td><td>MISS ✓</td></tr>
+</tbody>
+</table>
+
+<p>A semantic cache compares query <em>embeddings</em> rather than query <em>strings</em>. If the new query's embedding has ≥ 0.95 cosine similarity to a cached query's embedding, we serve the cached response without calling the LLM.</p>
+
+<h3>Implementation</h3>
+
+<div class="code-header"><span>typescript</span><span>src/mastra/cache/semantic-cache.ts</span></div>
+<pre><code>export class SemanticCache {
+  private redis: Redis
+  private threshold: number
+  private ttlSeconds: number
+
+  constructor(config?: { redisUrl?: string; threshold?: number; ttlSeconds?: number }) {
+    this.redis = new Redis(config?.redisUrl || process.env.REDIS_URL || 'redis://localhost:6379')
+    this.threshold = config?.threshold ?? 0.95
+    this.ttlSeconds = config?.ttlSeconds ?? 3600 // 1 hour default
+  }
+
+  async lookup(query: string, tenantId: string): Promise&lt;{ hit: boolean; response?: string; similarity?: number }&gt; {
+    try {
+      const queryEmbedding = await generateEmbedding(query)
+      const keys = await this.redis.keys(`semantic-cache:${tenantId}:*`)
+      if (keys.length === 0) return { hit: false }
+
+      for (const key of keys) {
+        const raw = await this.redis.get(key)
+        if (!raw) continue
+        const entry: CacheEntry = JSON.parse(raw)
+        const similarity = cosineSimilarity(queryEmbedding, entry.embedding)
+        if (similarity &gt;= this.threshold) {
+          return { hit: true, response: entry.response, similarity }
+        }
+      }
+      return { hit: false }
+    } catch (error) {
+      console.error('[SemanticCache] Lookup failed, proceeding without cache:', error)
+      return { hit: false }
+    }
+  }
+
+  async store(query: string, response: string, tenantId: string): Promise&lt;void&gt; {
+    try {
+      const embedding = await generateEmbedding(query)
+      const entry: CacheEntry = { embedding, response, query, tenantId, timestamp: Date.now() }
+      const key = `semantic-cache:${tenantId}:${Date.now()}-${Math.random().toString(36).slice(2)}`
+      await this.redis.set(key, JSON.stringify(entry), 'EX', this.ttlSeconds)
+    } catch (error) {
+      console.error('[SemanticCache] Store failed:', error)
+    }
+  }
+}</code></pre>
+
+<h3>Why 0.95?</h3>
+
+<p>The threshold controls the precision/recall trade-off of cache hits:</p>
+<ul>
+<li><strong>1.0</strong> — only exact identical embeddings match. Effectively a string cache.</li>
+<li><strong>0.95</strong> — very similar phrasing matches. "Find apples" hits on "show me apples." Conservative enough that "find apples" does not hit on "find oranges."</li>
+<li><strong>0.90</strong> — too loose. Unrelated queries begin matching. Wrong answers get served.</li>
+</ul>
+
+<p>0.95 is deliberately conservative. It is better to miss a cache opportunity (and pay for one extra LLM call) than to serve a wrong answer to a customer. You can adjust this threshold based on observed hit rates and accuracy in your domain.</p>
+
+<h3>Verifiable in the Response</h3>
+
+<pre><code>// First call: cache miss
+{ "cacheHit": false, "usage": { "totalTokens": 1567 } }
+
+// Second call (similar phrasing): cache hit
+{ "cacheHit": true, "similarity": 0.999, "usage": { "totalTokens": 0 } }</code></pre>
+
+<p>The <code>cacheHit</code> and <code>usage</code> fields are returned to the client. No observability dashboard required — the caller can see exactly whether they paid for a given request.</p>
+
+<div class="callout success">
+<div class="callout-title">Cost Engineering</div>
+<p>A cache hit costs ~$0.000002 (one embedding call). A cache miss costs ~$0.00025 (embedding + LLM). In traffic patterns with high query repetition (e-commerce, customer support, FAQ-style interactions), semantic caching reduces LLM spend by 50-70% without degrading response quality.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 10: OBSERVABILITY ===== -->
+<section id="ch10">
+<div class="chapter-num">Chapter 10</div>
+<h2>Observability</h2>
+
+<p>In traditional systems, you instrument request duration, error rates, and throughput. In AI systems, you need those <em>plus</em> token consumption, model latency per call, tool execution time, cost attribution per tenant, and reasoning traces that show why the model chose a particular tool.</p>
+
+<h3>What to Trace</h3>
+
+<p>Every agent interaction produces a hierarchical trace:</p>
+
+<div class="diagram">Trace: POST /api/chat (tenant: store-a, 2340ms total)
+├── Auth middleware (2ms)
+├── Rate limit check (1ms)
+├── Semantic cache lookup (180ms)
+│   └── generateEmbedding (175ms, 12 tokens)
+├── Agent execution (2150ms)
+│   ├── LLM call #1 (890ms, 340 input / 45 output tokens)
+│   ├── Tool: checkInventory (12ms)
+│   ├── LLM call #2 (720ms, 480 input / 38 output tokens)
+│   ├── Tool: manageInventory (8ms)
+│   └── LLM call #3 (520ms, 560 input / 62 output tokens)
+└── Cache store (45ms)</div>
+
+<h3>Configuration</h3>
+
+<div class="code-header"><span>typescript</span><span>src/mastra/index.ts</span></div>
+<pre><code>import { Mastra } from '@mastra/core'
+import { MastraCompositeStore } from '@mastra/core/storage'
+import { LibSQLStore } from '@mastra/libsql'
+import { DuckDBStore } from '@mastra/duckdb'
+import { Observability, MastraStorageExporter } from '@mastra/observability'
+import { catalogAgent } from './agents/catalog-agent'
+
+export const mastra = new Mastra({
+  agents: { catalogAgent },
+  storage: new MastraCompositeStore({
+    id: 'composite-storage',
+    default: new LibSQLStore({
+      id: 'mastra-storage',
+      url: 'file:./mastra.db',
+    }),
+    domains: {
+      observability: new DuckDBStore().observability,
+    },
+  }),
+  observability: new Observability({
+    configs: {
+      default: {
+        serviceName: 'smart-catalog-agent',
+        exporters: [new MastraStorageExporter()],
+      },
+    },
+  }),
+})</code></pre>
+
+<p>The composite storage pattern separates concerns: LibSQL handles general application state, DuckDB handles observability metrics. DuckDB excels at analytical queries over time-series data — exactly the workload observability produces.</p>
+
+<h3>What You Learn From Traces</h3>
+
+<p>Within the first week of tracing, three insights emerged:</p>
+<ol>
+<li><strong>Token waste:</strong> The system prompt repeated tenant context in every LLM call within a multi-step chain. Restructuring the prompt reduced per-interaction token usage by ~15%.</li>
+<li><strong>Tool latency:</strong> <code>searchProducts</code> was the slowest tool (embedding generation, not the SQL query). This validated the caching investment.</li>
+<li><strong>Cache effectiveness:</strong> 58% of queries for one tenant hit the semantic cache within the first hour of deployment. The 0.95 threshold was neither too tight nor too loose.</li>
+</ol>
+
+<div class="callout">
+<div class="callout-title">Operations Perspective</div>
+<p>If you cannot trace individual tool calls and their token costs, you cannot make informed decisions about cache thresholds, model selection, or prompt optimization. Instrument first, optimize second.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 11: THE IVFFLAT INCIDENT ===== -->
+<section id="ch11">
+<div class="chapter-num">Chapter 11</div>
+<h2>The IVFFlat Incident</h2>
+
+<p>Two days after deploying, a bug report: "Search returns zero results for everything." The agent politely reports that no products match the query. But the products are in the database — a direct <code>SELECT count(*) FROM products</code> confirms 15 rows.</p>
+
+<p>The query is correct. The embeddings are correct. The connection is to the right database. Everything should work.</p>
+
+<h3>The Root Cause</h3>
+
+<p>The setup script creates an IVFFlat index:</p>
+
+<pre><code>CREATE INDEX idx_products_embedding ON products
+  USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);</code></pre>
+
+<p>IVFFlat (Inverted File Flat) is an approximate nearest neighbor algorithm. It partitions vectors into <strong>clusters</strong> (called "lists"). During search, it only checks the nearest cluster rather than scanning all vectors. This makes search fast at scale.</p>
+
+<p>The problem: we created 100 clusters for 15 products. Most clusters contain zero vectors. When a search query arrives, pgvector checks the nearest cluster (by default, <code>probes = 1</code>), finds it empty, and returns nothing.</p>
+
+<h3>The Fix</h3>
+
+<pre><code>DROP INDEX idx_products_embedding;</code></pre>
+
+<p>Without the index, pgvector performs an exact scan over all rows. With 15 products, this completes in under 1ms. The index added complexity without benefit — worse, it actively broke the system.</p>
+
+<h3>Index Selection Guide</h3>
+
+<table>
+<thead><tr><th>Dataset Size</th><th>Recommended Approach</th><th>Reasoning</th></tr></thead>
+<tbody>
+<tr><td>&lt; 10K rows</td><td>No index (exact scan)</td><td>Exact scan is fast enough. No approximation error.</td></tr>
+<tr><td>10K – 1M rows</td><td>IVFFlat</td><td>Good recall/speed balance. Lists should be √n to 2√n.</td></tr>
+<tr><td>&gt; 1M rows</td><td>HNSW</td><td>Better recall than IVFFlat. Higher memory use. Faster queries.</td></tr>
+</tbody>
+</table>
+
+<p>Critically: if using IVFFlat, seed your data <em>before</em> creating the index. IVFFlat builds its cluster centroids from existing data at index creation time. Creating the index on an empty table produces meaningless clusters. Creating it with <code>lists = 100</code> on 15 rows produces 85 empty clusters and guaranteed search failures.</p>
+
+<div class="callout warning">
+<div class="callout-title">Production Lesson</div>
+<p>Premature optimization in vector search is not just wasteful — it can produce <em>silent failures</em>. The system does not error. It does not throw an exception. It returns zero results and the agent politely reports "no products found." The failure mode is invisible without end-to-end testing of the search pipeline.</p>
+</div>
+</section>
+
+<!-- ===== CHAPTER 12: RUNNING THE SYSTEM ===== -->
+<section id="ch12">
+<div class="chapter-num">Chapter 12</div>
+<h2>Running the System</h2>
+
+<p>The system runs on three services: Node.js, PostgreSQL (with pgvector), and Redis. Here is the complete setup from a fresh clone.</p>
+
+<h3>Prerequisites</h3>
+<ul>
+<li>Node.js 18+</li>
+<li>PostgreSQL with the <code>pgvector</code> extension</li>
+<li>Redis (local or managed)</li>
+<li>An OpenAI API key</li>
+</ul>
+
+<h3>Setup</h3>
+
+<pre><code>git clone &lt;repo&gt;
+cd smart-catalog-agent
+npm install
+cp .env.example .env  # Add your OPENAI_API_KEY and POSTGRES_CONNECTION_STRING
+
+# Database
+createdb smart_catalog
+psql smart_catalog -c "CREATE EXTENSION vector;"
+npm run setup-db
+npm run seed          # Generates embeddings for 15 sample products
+
+# Run
+npm run server        # Express API on port 3001</code></pre>
+
+<h3>Testing</h3>
+
+<pre><code># Semantic search (handles typos)
+curl -X POST http://localhost:3001/api/chat \
+  -H "Authorization: Bearer sk-store-a-test-key-123" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "find me chep aples"}'
+
+# Inventory check
+curl -X POST http://localhost:3001/api/chat \
+  -H "Authorization: Bearer sk-store-a-test-key-123" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "how many keyboards in stock?"}'
+
+# Multi-step: add inventory (agent chains checkInventory → manageInventory)
+curl -X POST http://localhost:3001/api/chat \
+  -H "Authorization: Bearer sk-store-a-test-key-123" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "add 50 units of Fresh Organic Apples"}'
+
+# Verify cache hit (repeat same query)
+curl -X POST http://localhost:3001/api/chat \
+  -H "Authorization: Bearer sk-store-a-test-key-123" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "find me chep aples"}'</code></pre>
+
+<h3>What You Should See</h3>
+<ul>
+<li>First request: <code>"cacheHit": false</code>, token usage reported</li>
+<li>Repeated request: <code>"cacheHit": true</code>, <code>"totalTokens": 0</code></li>
+<li>Wrong API key: <code>401 Unauthorized</code></li>
+<li>Excessive requests: <code>429 Rate limit exceeded</code></li>
+</ul>
+
+<h3>Beyond This</h3>
+
+<p>The patterns here — semantic search, agentic tool orchestration, tenant isolation, and semantic caching — form a foundation. From here, production deployment means managed services:</p>
+
+<table>
+<thead><tr><th>Component</th><th>Managed Option</th><th>Approximate Cost</th></tr></thead>
+<tbody>
+<tr><td>Application</td><td>Railway / Render</td><td>~$5/month</td></tr>
+<tr><td>PostgreSQL + pgvector</td><td>Neon / Supabase</td><td>Free tier → $25/month</td></tr>
+<tr><td>Redis</td><td>Upstash</td><td>Free tier → $10/month</td></tr>
+<tr><td>LLM + Embeddings</td><td>OpenAI (pay-per-use)</td><td>Variable (~$5-50/month depending on traffic)</td></tr>
+</tbody>
+</table>
+
+<p>A full production deployment for a low-to-medium traffic service runs under $50/month. The semantic cache directly reduces the largest variable cost (LLM usage).</p>
+</section>
+
+<!-- ===== ARCHITECTURE DECISION RECORDS ===== -->
+<section id="adr">
+<h2>Architecture Decision Records</h2>
+
+<p>Every significant decision in this system, its alternatives, and the trade-offs accepted.</p>
+
+<table class="adr-table">
+<thead><tr><th>Decision</th><th>Alternatives Considered</th><th>Why Chosen</th><th>Trade-offs Accepted</th></tr></thead>
+<tbody>
+<tr>
+<td>pgvector for vector search</td>
+<td>Pinecone, Weaviate, Qdrant, Milvus</td>
+<td>Same database as relational data. No sync problem. No additional service.</td>
+<td>Less optimized at extreme scale (&gt;10M vectors). No managed auto-scaling.</td>
+</tr>
+<tr>
+<td>Shared-table multi-tenancy</td>
+<td>Schema-per-tenant, database-per-tenant</td>
+<td>Simplest to implement. Single connection pool. Single migration path.</td>
+<td>No physical isolation. Noisy-neighbor risk at scale. Harder compliance story.</td>
+</tr>
+<tr>
+<td>Express over framework built-in server</td>
+<td>Mastra's built-in API server, Fastify, Hono</td>
+<td>Middleware composition for auth/rate-limit. Largest ecosystem. Team familiarity.</td>
+<td>Additional dependency. Two process entry points to maintain.</td>
+</tr>
+<tr>
+<td>Redis for both cache and rate limiting</td>
+<td>Memcached (cache), PostgreSQL advisory locks (rate limit)</td>
+<td>One service, two uses. Native TTL. Sub-ms operations. Already provisioned.</td>
+<td>Additional infrastructure dependency. Memory-bounded cache size.</td>
+</tr>
+<tr>
+<td>Semantic cache (0.95 threshold)</td>
+<td>Exact string cache, no cache, LRU cache</td>
+<td>Catches rephrased queries. Reduces LLM spend 50-70% for repetitive traffic.</td>
+<td>Each lookup costs one embedding call (~$0.000002). Stale responses within TTL window.</td>
+</tr>
+<tr>
+<td>gpt-4o-mini for reasoning</td>
+<td>gpt-4o, Claude Sonnet, local models</td>
+<td>Cheapest model with reliable tool-calling. Fast response times.</td>
+<td>Less capable at complex multi-step reasoning than full-size models.</td>
+</tr>
+<tr>
+<td>Prompt-based tenant injection</td>
+<td>Middleware-injected tool parameters, separate agent instances</td>
+<td>Zero code change per tenant. Works with any tool schema.</td>
+<td>Not a security boundary. Model could theoretically ignore the instruction.</td>
+</tr>
+<tr>
+<td>Fail-open rate limiting</td>
+<td>Fail-closed (reject on Redis failure)</td>
+<td>Redis outage should not cascade into total service unavailability.</td>
+<td>Brief unthrottled windows during Redis failures.</td>
+</tr>
+<tr>
+<td>No IVFFlat index (exact scan)</td>
+<td>IVFFlat, HNSW</td>
+<td>15 products. Exact scan &lt;1ms. Index caused silent zero-result failures.</td>
+<td>Must add index if dataset grows past ~10K rows.</td>
+</tr>
+<tr>
+<td>Direct OpenAI provider (@ai-sdk/openai)</td>
+<td>Mastra's model string routing</td>
+<td>Works from any entry point. No dependency on framework's dev gateway.</td>
+<td>Slightly more verbose configuration. Cannot use framework's model aliasing.</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<!-- ===== FURTHER READING ===== -->
+<section id="further">
+<h2>Further Reading</h2>
+
+<ul>
+<li><strong>pgvector documentation</strong> — <a href="https://github.com/pgvector/pgvector">github.com/pgvector/pgvector</a></li>
+<li><strong>Mastra framework</strong> — <a href="https://mastra.ai">mastra.ai</a></li>
+<li><strong>OpenAI Embeddings guide</strong> — <a href="https://platform.openai.com/docs/guides/embeddings">platform.openai.com/docs/guides/embeddings</a></li>
+<li><strong>Vercel AI SDK</strong> — <a href="https://sdk.vercel.ai">sdk.vercel.ai</a></li>
+<li><strong>Redis rate limiting patterns</strong> — <a href="https://redis.io/docs/manual/patterns/">redis.io/docs/manual/patterns</a></li>
+<li><strong>Multi-tenancy patterns</strong> — Microsoft Azure Architecture Center</li>
+<li><strong>Cosine similarity explained</strong> — "Introduction to Information Retrieval" (Manning, Raghavan, Schütze)</li>
+</ul>
+</section>
+
+<!-- ===== FOOTER ===== -->
+<footer>
+<p>Written by Arslan Ismail. Built with Mastra, Express, PostgreSQL/pgvector, Redis, and OpenAI.</p>
+<p>Full source code and Postman collection available in the repository.</p>
+</footer>
+
+</article>
+</div>
+</div>
+
+<script>
+// Theme toggle
+function toggleTheme() {
+  const html = document.documentElement;
+  const current = html.getAttribute('data-theme');
+  const next = current === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', next);
+  localStorage.setItem('theme', next);
+}
+(function() {
+  const saved = localStorage.getItem('theme');
+  if (saved) document.documentElement.setAttribute('data-theme', saved);
+})();
+
+// Reading progress bar
+window.addEventListener('scroll', function() {
+  const winScroll = document.body.scrollTop || document.documentElement.scrollTop;
+  const height = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+  const scrolled = (winScroll / height) * 100;
+  document.getElementById('progress-bar').style.width = scrolled + '%';
+});
+
+// Active sidebar link
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('.sidebar nav a');
+window.addEventListener('scroll', function() {
+  let current = '';
+  sections.forEach(function(section) {
+    const sectionTop = section.offsetTop - 100;
+    if (window.scrollY >= sectionTop) {
+      current = section.getAttribute('id');
+    }
+  });
+  navLinks.forEach(function(link) {
+    link.classList.remove('active');
+    if (link.getAttribute('href') === '#' + current) {
+      link.classList.add('active');
+    }
+  });
+});
+
+// Copy buttons for code blocks
+document.querySelectorAll('pre').forEach(function(block) {
+  const btn = document.createElement('button');
+  btn.className = 'copy-btn';
+  btn.textContent = 'Copy';
+  btn.addEventListener('click', function() {
+    const code = block.querySelector('code');
+    navigator.clipboard.writeText(code.textContent).then(function() {
+      btn.textContent = 'Copied!';
+      setTimeout(function() { btn.textContent = 'Copy'; }, 2000);
+    });
+  });
+  block.appendChild(btn);
+});
+
+// Mobile sidebar close on link click
+document.querySelectorAll('.sidebar nav a').forEach(function(link) {
+  link.addEventListener('click', function() {
+    document.querySelector('.sidebar').classList.remove('open');
+  });
+});
+</script>
+</body>
+</html>
